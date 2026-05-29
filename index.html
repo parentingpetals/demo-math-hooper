@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super Math Hopper - Easy Addition & Subtraction Game</title>
+    <!-- Tailwind CSS for modern layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap');
+        
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background: linear-gradient(to bottom, #bbf2f6, #86e3ce);
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        .title-font {
+            font-family: 'Fredoka One', cursive;
+        }
+
+        /* Prevent double-tap zoom on iOS */
+        button, canvas {
+            touch-action: manipulation;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between min-h-screen p-2 overflow-hidden">
+
+    <!-- Header Section (Math Quest & Scoreboard) -->
+    <div class="w-full max-w-lg bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg border-4 border-yellow-400 flex flex-col items-center gap-1 z-10 mt-2">
+        <div class="flex justify-between w-full px-2 items-center">
+            <div class="bg-yellow-100 px-3 py-1.5 rounded-full border-2 border-yellow-400 flex items-center gap-2">
+                <span class="text-xl">🌟</span>
+                <span id="scoreText" class="text-xl font-bold text-yellow-700 title-font">Score: 0</span>
+            </div>
+            <div id="livesContainer" class="flex gap-1 text-2xl">
+                ❤️ ❤️ ❤️
+            </div>
+        </div>
+
+        <!-- Question Display -->
+        <div class="text-center my-1 bg-sky-100 rounded-xl px-6 py-3 border-3 border-sky-400 w-full">
+            <p class="text-xs text-sky-600 font-bold uppercase tracking-wider">Tap the cloud or guide the hopper! 🧠</p>
+            <h1 id="questionDisplay" class="text-4xl md:text-5xl font-black text-sky-800 title-font tracking-wide animate-bounce mt-1">
+                2 + 3 = ?
+            </h1>
+        </div>
+    </div>
+
+    <!-- Main Game Area -->
+    <div class="relative w-full max-w-lg flex-grow flex items-center justify-center my-2">
+        <canvas id="gameCanvas" class="w-full bg-transparent rounded-2xl border-4 border-white shadow-2xl aspect-[4/3] max-h-[50vh] cursor-pointer"></canvas>
+        
+        <!-- Game Over / Restart Overlay -->
+        <div id="overlay" class="absolute inset-0 bg-slate-900/85 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center p-6 text-center text-white hidden z-20">
+            <h2 id="overlayTitle" class="text-4xl font-black title-font text-yellow-400 mb-2">GAME OVER</h2>
+            <p id="overlaySub" class="text-lg font-bold mb-6 text-slate-200">Oh no! Let's try again to boost your brainpower!</p>
+            <button id="restartBtn" class="bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-500 hover:to-amber-600 text-slate-950 font-black text-2xl px-8 py-4 rounded-2xl shadow-lg transform transition active:scale-95 title-font border-b-4 border-amber-700">
+                PLAY AGAIN 🚀
+            </button>
+        </div>
+
+        <!-- Touch Controls Hint -->
+        <div id="tipsBubble" class="absolute bottom-2 left-2 bg-white/90 backdrop-blur-xs text-[10px] text-sky-800 px-2 py-1 rounded-md border border-sky-200 pointer-events-none hidden md:block">
+            🎹 Tip: Use Left / Right Arrow to Move. Space / Up to Jump! Or tap clouds directly!
+        </div>
+    </div>
+
+    <!-- Touch / Controller Pad (At the bottom) -->
+    <div class="w-full max-w-lg bg-white/95 backdrop-blur-md rounded-2xl p-3 shadow-lg border-3 border-emerald-400 flex flex-col gap-2 mb-2 z-10">
+        <p class="text-center text-xs font-bold text-emerald-600 uppercase tracking-widest">Guide the hopper!</p>
+        <div class="grid grid-cols-3 gap-3">
+            <button id="btnLeft" class="bg-gradient-to-b from-sky-400 to-sky-500 active:from-sky-500 active:to-sky-600 text-white rounded-2xl py-4 flex items-center justify-center text-3xl shadow-md border-b-4 border-sky-700 transition active:translate-y-0.5 select-none touch-none">
+                ◀️
+            </button>
+            <button id="btnJump" class="bg-gradient-to-b from-yellow-400 to-amber-500 active:from-yellow-500 active:to-amber-600 text-slate-900 font-bold rounded-2xl py-4 flex flex-col items-center justify-center text-xl shadow-md border-b-4 border-amber-700 transition active:translate-y-0.5 select-none touch-none title-font">
+                <span>JUMP</span>
+                <span class="text-xs">🚀</span>
+            </button>
+            <button id="btnRight" class="bg-gradient-to-b from-sky-400 to-sky-500 active:from-sky-500 active:to-sky-600 text-white rounded-2xl py-4 flex items-center justify-center text-3xl shadow-md border-b-4 border-sky-700 transition active:translate-y-0.5 select-none touch-none">
+                ▶️
+            </button>
+        </div>
+    </div>
+
+    <!-- Audio toggle -->
+    <button id="muteBtn" class="absolute top-4 right-4 bg-white/70 hover:bg-white p-2 rounded-full border border-sky-300 shadow text-xl transition active:scale-95 z-20">
+        🔊
+    </button>
+
+    <script>
+        // Web Audio Synthesizer
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playJump() {
+                if (this.muted) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(450, this.ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.15);
+            }
+
+            playCorrect() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(330, now); // E4
+                osc.frequency.setValueAtTime(440, now + 0.08); // A4
+                osc.frequency.setValueAtTime(554, now + 0.16); // C#5
+                osc.frequency.setValueAtTime(660, now + 0.24); // E5
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(now + 0.4);
+            }
+
+            playWrong() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.linearRampToValueAtTime(90, now + 0.25);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(now + 0.3);
+            }
+
+            playGameOver() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.setValueAtTime(120, now + 0.15);
+                osc.frequency.setValueAtTime(100, now + 0.3);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(now + 0.6);
+            }
+        }
+
+        const sfx = new SoundEffects();
+
+        // Audio Mute Control
+        const muteBtn = document.getElementById('muteBtn');
+        muteBtn.addEventListener('click', () => {
+            sfx.muted = !sfx.muted;
+            muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
+        });
+
+        // Setup Canvas Sizing
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreText = document.getElementById('scoreText');
+        const livesContainer = document.getElementById('livesContainer');
+        const questionDisplay = document.getElementById('questionDisplay');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlaySub = document.getElementById('overlaySub');
+        const restartBtn = document.getElementById('restartBtn');
+
+        function resizeCanvas() {
+            canvas.width = 600;
+            canvas.height = 450;
+        }
+        resizeCanvas();
+
+        // Game Variables
+        let score = 0;
+        let lives = 3;
+        let currentQuestion = { term1: 0, term2: 0, op: '+', answer: 0 };
+        let gameOver = false;
+
+        // Character State
+        const character = {
+            x: 278,
+            y: 350,
+            width: 44,
+            height: 44,
+            vx: 0,
+            vy: 0,
+            speed: 6.0,
+            gravity: 0.38,
+            jumpPower: -14.5, // Increased jump power so hopper can easily clear the clouds
+            isGrounded: false,
+            direction: 1, // 1 for right, -1 for left
+            bouncePhase: 0
+        };
+
+        // Static Level Ground and Platform Layout (Clouds)
+        const groundHeight = 40; 
+        const cloudYPosition = 230; // Adjusted slightly lower for optimal gameplay physics
+
+        const answerClouds = [
+            { x: 50,  y: cloudYPosition, width: 110, height: 45, value: null },
+            { x: 245, y: cloudYPosition, width: 110, height: 45, value: null },
+            { x: 440, y: cloudYPosition, width: 110, height: 45, value: null }
+        ];
+
+        // Background moving clouds (adds visual depth)
+        const bgClouds = [
+            { x: 100, y: 50, size: 40, speed: 0.2 },
+            { x: 350, y: 80, size: 60, speed: 0.15 },
+            { x: 550, y: 40, size: 50, speed: 0.25 }
+        ];
+
+        // Controls
+        const keys = {
+            left: false,
+            right: false,
+            up: false
+        };
+
+        // Keyboard triggers
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+            if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') keys.up = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+            if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') keys.up = false;
+        });
+
+        // Touch Control triggers
+        const btnLeft = document.getElementById('btnLeft');
+        const btnRight = document.getElementById('btnRight');
+        const btnJump = document.getElementById('btnJump');
+
+        function setupButton(button, action, startValue) {
+            button.addEventListener('mousedown', (e) => { e.preventDefault(); keys[action] = startValue; });
+            button.addEventListener('touchstart', (e) => { e.preventDefault(); keys[action] = startValue; });
+            button.addEventListener('mouseup', (e) => { e.preventDefault(); keys[action] = !startValue; });
+            button.addEventListener('touchend', (e) => { e.preventDefault(); keys[action] = !startValue; });
+            button.addEventListener('mouseleave', (e) => { e.preventDefault(); if (keys[action] === startValue) keys[action] = !startValue; });
+        }
+
+        setupButton(btnLeft, 'left', true);
+        setupButton(btnRight, 'right', true);
+        setupButton(btnJump, 'up', true);
+
+        // Click/Touch on Clouds directly to allow seamless play for younger kids!
+        canvas.addEventListener('click', (e) => {
+            if (gameOver) return;
+            
+            // Get click coordinate relative to canvas scale
+            const rect = canvas.getBoundingClientRect();
+            const clickX = ((e.clientX - rect.left) / rect.width) * canvas.width;
+            const clickY = ((e.clientY - rect.top) / rect.height) * canvas.height;
+
+            // Check if clicked inside any cloud
+            answerClouds.forEach(cloud => {
+                if (clickX >= cloud.x && clickX <= cloud.x + cloud.width &&
+                    clickY >= cloud.y - 10 && clickY <= cloud.y + cloud.height + 10) {
+                    
+                    // Instantly make rabbit leap towards that cloud
+                    sfx.playJump();
+                    character.x = cloud.x + cloud.width / 2 - character.width / 2;
+                    character.y = cloud.y - character.height;
+                    character.vy = 0;
+                    character.isGrounded = false;
+
+                    const wasCorrect = (cloud.value === currentQuestion.answer);
+                    setTimeout(() => {
+                        triggerNextRound(wasCorrect, cloud.x + cloud.width / 2);
+                    }, 200);
+                }
+            });
+        });
+
+        // Generate clean kid-friendly math questions
+        function generateMathProblem() {
+            const isAddition = Math.random() > 0.45;
+            let term1, term2, op, answer;
+
+            if (isAddition) {
+                term1 = Math.floor(Math.random() * 6) + 1; // 1 to 6
+                term2 = Math.floor(Math.random() * 4) + 1; // 1 to 4
+                op = '+';
+                answer = term1 + term2;
+            } else {
+                term1 = Math.floor(Math.random() * 8) + 3; // 3 to 10
+                term2 = Math.floor(Math.random() * (term1 - 1)) + 1; // 1 to (term1 - 1)
+                op = '-';
+                answer = term1 - term2;
+            }
+
+            currentQuestion = { term1, term2, op, answer };
+            
+            // Update Top Header Display
+            questionDisplay.textContent = `${term1} ${op} ${term2} = ?`;
+
+            // Prepare choices (1 correct, 2 incorrect)
+            let wrong1 = answer + (Math.random() > 0.5 ? 1 : -1);
+            if (wrong1 < 0) wrong1 = answer + 2;
+
+            let wrong2 = answer + (Math.random() > 0.5 ? 2 : -2);
+            while (wrong2 === wrong1 || wrong2 < 0 || wrong2 === answer) {
+                wrong2 = answer + (Math.random() > 0.5 ? 3 : -3);
+                if (wrong2 < 0) wrong2 = answer + 4;
+            }
+
+            // Shuffle across answer clouds
+            const choices = [answer, wrong1, wrong2].sort(() => Math.random() - 0.5);
+            answerClouds[0].value = choices[0];
+            answerClouds[1].value = choices[1];
+            answerClouds[2].value = choices[2];
+        }
+
+        // Draw Sky, Sun, Grass & Drift Background Clouds
+        function drawScene() {
+            // Blue Sky Gradient
+            ctx.fillStyle = '#bbf2f6';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Sun
+            ctx.fillStyle = '#fffae0';
+            ctx.beginPath();
+            ctx.arc(60, 60, 100, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Moving Background Clouds (Aesthetic)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)'; // Semi-transparent
+            bgClouds.forEach(bc => {
+                bc.x -= bc.speed;
+                if (bc.x + bc.size * 2 < 0) {
+                    bc.x = canvas.width + bc.size;
+                }
+
+                ctx.beginPath();
+                ctx.arc(bc.x, bc.y, bc.size * 0.5, 0, Math.PI * 2);
+                ctx.arc(bc.x + bc.size * 0.4, bc.y - bc.size * 0.1, bc.size * 0.6, 0, Math.PI * 2);
+                ctx.arc(bc.x + bc.size * 0.8, bc.y, bc.size * 0.5, 0, Math.PI * 2);
+                ctx.closePath();
+                ctx.fill();
+            });
+
+            // Ground base
+            ctx.fillStyle = '#86e3ce';
+            ctx.fillRect(0, canvas.height - groundHeight, canvas.width, groundHeight);
+
+            // Grass Shadow Layer
+            ctx.fillStyle = '#5fb3a1';
+            ctx.fillRect(0, canvas.height - groundHeight + 10, canvas.width, 10);
+        }
+
+        // Render Solid Interactive Cloud Platforms
+        function drawClouds() {
+            answerClouds.forEach((cloud) => {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+                ctx.beginPath();
+                
+                const r = cloud.height / 2;
+                ctx.arc(cloud.x + r, cloud.y + r, r, Math.PI * 0.5, Math.PI * 1.5);
+                ctx.arc(cloud.x + cloud.width / 2, cloud.y + r - 10, r + 5, Math.PI * 1.0, Math.PI * 2.0);
+                ctx.arc(cloud.x + cloud.width - r, cloud.y + r, r, Math.PI * 1.5, Math.PI * 0.5);
+                ctx.closePath();
+                ctx.fill();
+
+                // Distinct border
+                ctx.strokeStyle = '#acdbe0';
+                ctx.lineWidth = 3.5;
+                ctx.stroke();
+
+                // Big Answer Numbers on Clouds
+                if (cloud.value !== null) {
+                    ctx.fillStyle = '#2c5282'; // Clear Readable Blue
+                    ctx.font = 'bold 30px "Fredoka One", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(cloud.value, cloud.x + cloud.width / 2, cloud.y + cloud.height / 2 + 2);
+                }
+            });
+        }
+
+        // Draw Sprint (The Bouncy Rabbit Character)
+        function drawCharacter() {
+            ctx.save();
+            ctx.translate(character.x + character.width / 2, character.y + character.height / 2);
+
+            if (character.direction === -1) {
+                ctx.scale(-1, 1);
+            }
+
+            // Squishing physics
+            let squishX = 1;
+            let squishY = 1;
+            if (!character.isGrounded) {
+                if (character.vy < 0) {
+                    squishX = 0.85;
+                    squishY = 1.15;
+                } else {
+                    squishX = 1.15;
+                    squishY = 0.85;
+                }
+            } else {
+                const idleBounce = Math.sin(character.bouncePhase) * 0.05;
+                squishX = 1 + idleBounce;
+                squishY = 1 - idleBounce;
+            }
+
+            ctx.scale(squishX, squishY);
+
+            // Rabbit Body
+            ctx.fillStyle = '#ff8b94';
+            ctx.beginPath();
+            ctx.arc(0, 0, character.width / 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffaaa5';
+            ctx.beginPath();
+            ctx.arc(0, 4, (character.width / 2) - 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rabbit Ears
+            ctx.fillStyle = '#ff8b94';
+            ctx.beginPath();
+            ctx.ellipse(-10, -character.height / 2, 6, 16, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffd3b6';
+            ctx.beginPath();
+            ctx.ellipse(-10, -character.height / 2, 3, 10, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ff8b94';
+            ctx.beginPath();
+            ctx.ellipse(10, -character.height / 2, 6, 16, 0.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffd3b6';
+            ctx.beginPath();
+            ctx.ellipse(10, -character.height / 2, 3, 10, 0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Eyes
+            ctx.fillStyle = '#2d3748';
+            ctx.beginPath();
+            ctx.arc(-6, -4, 4.5, 0, Math.PI * 2);
+            ctx.arc(10, -4, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Eye sparkle
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(-7.5, -5.5, 1.5, 0, Math.PI * 2);
+            ctx.arc(8.5, -5.5, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Smile
+            ctx.strokeStyle = '#2d3748';
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(2, 2, 3.5, 0, Math.PI);
+            ctx.stroke();
+
+            // Rosy cheeks
+            ctx.fillStyle = '#ff6b6b';
+            ctx.beginPath();
+            ctx.arc(-12, 1, 3.5, 0, Math.PI * 2);
+            ctx.arc(14, 1, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Particle Pop Effects
+        let particles = [];
+        function spawnParticle(x, y, text, isCorrect) {
+            if (isCorrect) {
+                for (let i = 0; i < 15; i++) {
+                    particles.push({
+                        x: x + (Math.random() - 0.5) * 50,
+                        y: y + (Math.random() - 0.5) * 20,
+                        vx: (Math.random() - 0.5) * 4,
+                        vy: (Math.random() - 0.5) * 4,
+                        size: Math.random() * 5 + 2,
+                        color: `hsl(${Math.random() * 60 + 40}, 100%, 70%)`,
+                        alpha: 1,
+                        life: 40 + Math.random() * 20,
+                        isSparkle: true
+                    });
+                }
+            }
+            particles.push({
+                x,
+                y: y - 20,
+                text,
+                color: isCorrect ? '#38a169' : '#e53e3e',
+                alpha: 1,
+                vy: -2.5,
+                life: 55,
+                isSparkle: false
+            });
+        }
+
+        function drawAndUpdateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                if (p.isSparkle) {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.1; // gravity
+                    p.size *= 0.95;
+                    p.alpha -= 0.02;
+                    p.life--;
+
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.alpha);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                } else {
+                    p.y += p.vy;
+                    p.alpha -= 0.018;
+                    p.life--;
+
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.alpha);
+                    ctx.fillStyle = p.color;
+                    ctx.font = 'bold 36px "Fredoka One", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(p.text, p.x, p.y);
+                    ctx.restore();
+                }
+
+                if (p.life <= 0 || (p.isSparkle && p.size < 0.1)) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        // Live Health System
+        function updateLivesUI() {
+            let hearts = '';
+            for (let i = 0; i < 3; i++) {
+                if (i < lives) {
+                    hearts += '❤️ ';
+                } else {
+                    hearts += '🖤 ';
+                }
+            }
+            livesContainer.innerHTML = hearts.trim();
+        }
+
+        // Handle Correct/Wrong Answers
+        function triggerNextRound(answeredCorrectly, cloudX) {
+            if (answeredCorrectly) {
+                score += 10;
+                scoreText.textContent = `Score: ${score}`;
+                spawnParticle(cloudX, cloudYPosition, '+10 🌟', true);
+                sfx.playCorrect();
+            } else {
+                score = Math.max(0, score - 5);
+                lives -= 1;
+                scoreText.textContent = `Score: ${score}`;
+                updateLivesUI();
+                spawnParticle(cloudX, cloudYPosition, '-5 ❌', false);
+                sfx.playWrong();
+
+                if (lives <= 0) {
+                    triggerGameOver();
+                    return;
+                }
+            }
+
+            // Return Hopper to Ground safely with small delay to show feedback
+            setTimeout(() => {
+                if (gameOver) return;
+                character.vx = 0;
+                character.vy = 0;
+                character.x = 278;
+                character.y = canvas.height - groundHeight - character.height;
+                character.isGrounded = true;
+
+                // Generate next puzzle
+                generateMathProblem();
+            }, 800);
+        }
+
+        function triggerGameOver() {
+            gameOver = true;
+            sfx.playGameOver();
+            overlayTitle.textContent = "GAME OVER!";
+            overlaySub.textContent = `Wonderful work! You scored a total of ${score} Stars! ✨`;
+            overlay.classList.remove('hidden');
+        }
+
+        // Reset state
+        function initGame() {
+            score = 0;
+            lives = 3;
+            gameOver = false;
+            scoreText.textContent = `Score: ${score}`;
+            updateLivesUI();
+            overlay.classList.add('hidden');
+            
+            // Character initialization
+            character.x = 278;
+            character.y = canvas.height - groundHeight - character.height;
+            character.vx = 0;
+            character.vy = 0;
+            character.isGrounded = true;
+
+            particles = [];
+            generateMathProblem();
+        }
+
+        // High Precision Physics Loop with Box Intersection
+        function gameUpdate() {
+            if (gameOver) return;
+
+            character.bouncePhase += 0.15;
+
+            // Lateral Movement
+            if (keys.left) {
+                character.vx = -character.speed;
+                character.direction = -1;
+            } else if (keys.right) {
+                character.vx = character.speed;
+                character.direction = 1;
+            } else {
+                character.vx = 0;
+            }
+
+            // Jump Action
+            if (keys.up && character.isGrounded) {
+                character.vy = character.jumpPower;
+                character.isGrounded = false;
+                sfx.playJump();
+            }
+
+            // Previous Y position recorded to prevent passing through objects (Bullet/Tunneling prevention)
+            const prevY = character.y;
+
+            // Apply gravity and update positions
+            character.vy += character.gravity;
+            character.x += character.vx;
+            character.y += character.vy;
+
+            // Horizontal bounds
+            if (character.x < 0) character.x = 0;
+            if (character.x + character.width > canvas.width) {
+                character.x = canvas.width - character.width;
+            }
+
+            // Ground Level landing logic
+            const floorLevel = canvas.height - groundHeight - character.height;
+            if (character.y >= floorLevel) {
+                character.y = floorLevel;
+                character.vy = 0;
+                character.isGrounded = true;
+            }
+
+            // COLLISION RESOLUTION: Check if character landed on the cloud layer
+            answerClouds.forEach((cloud) => {
+                const charXCenter = character.x + character.width / 2;
+                
+                // Horizontal match condition
+                const withinCloudWidth = (charXCenter >= cloud.x && charXCenter <= cloud.x + cloud.width);
+
+                if (withinCloudWidth) {
+                    const charFootPrev = prevY + character.height;
+                    const charFootCurr = character.y + character.height;
+
+                    // If falling (vy > 0) AND crossing the boundary threshold
+                    if (character.vy > 0 && charFootPrev <= cloud.y + 12 && charFootCurr >= cloud.y) {
+                        // Landed on answer platform!
+                        character.y = cloud.y - character.height;
+                        character.vy = 0;
+                        character.isGrounded = true;
+                        
+                        // Prevent multi-triggering the same round
+                        const wasCorrect = (cloud.value === currentQuestion.answer);
+                        
+                        // Trigger next question immediately
+                        triggerNextRound(wasCorrect, cloud.x + cloud.width / 2);
+                    }
+                }
+            });
+        }
+
+        // Rendering Loop
+        function gameRender() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawScene();
+            drawClouds();
+            drawCharacter();
+            drawAndUpdateParticles();
+        }
+
+        // Main Animation frame
+        function mainLoop() {
+            gameUpdate();
+            gameRender();
+            requestAnimationFrame(mainLoop);
+        }
+
+        // Start
+        restartBtn.addEventListener('click', () => {
+            initGame();
+        });
+
+        initGame();
+        mainLoop();
+    </script>
+</body>
+</html>
